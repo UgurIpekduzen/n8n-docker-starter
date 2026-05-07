@@ -1,0 +1,58 @@
+services:
+  n8n:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - GENERIC_TIMEZONE=${TIMEZONE:-Europe/Istanbul}
+      - TZ=${TIMEZONE:-Europe/Istanbul}
+      - N8N_ENFORCE_SETTINGS_FILE_PERMISSIONS=true
+      - N8N_RUNNERS_ENABLED=true
+      - WEBHOOK_URL=${WEBHOOK_URL:-}
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-}
+    volumes:
+      - n8n_data:/home/node/.n8n
+
+  backup:
+    image: alpine:3
+    container_name: n8n-backup
+    restart: unless-stopped
+    volumes:
+      - n8n_data:/data:ro
+      - ./backups:/backups
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo '0 0 * * * tar czf /backups/n8n-backup-$$(date +\%Y\%m\%d-\%H\%M\%S).tar.gz -C /data . && find /backups -name n8n-backup-*.tar.gz -mtime +7 -delete' | crontab -
+        crond -f -l 2
+    depends_on:
+      - n8n
+
+  ngrok:
+    image: ngrok/ngrok:3
+    container_name: ngrok
+    restart: unless-stopped
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        ARGS="http n8n:5678 --log=stdout --config=/etc/ngrok.yml"
+        [ -n "$$NGROK_BASIC_AUTH_PASSWORD" ] && ARGS="$$ARGS --basic-auth=$${NGROK_BASIC_AUTH_USER:-admin}:$$NGROK_BASIC_AUTH_PASSWORD"
+        exec ngrok $$ARGS
+    ports:
+      - "4040:4040"
+    environment:
+      - NGROK_AUTHTOKEN=${NGROK_AUTHTOKEN}
+      - NGROK_BASIC_AUTH_USER=${NGROK_BASIC_AUTH_USER:-admin}
+      - NGROK_BASIC_AUTH_PASSWORD=${NGROK_BASIC_AUTH_PASSWORD:-}
+    volumes:
+      - ./ngrok.yml:/etc/ngrok.yml:ro
+    depends_on:
+      - n8n
+
+volumes:
+  n8n_data:
+    external: false

@@ -1,0 +1,56 @@
+version: '3'
+
+tasks:
+  start:
+    desc: Configure and start n8n
+    cmds:
+      - cmd: powershell -ExecutionPolicy Bypass -File start.ps1
+        platforms: [windows]
+      - cmd: bash start.sh
+        platforms: [linux, darwin]
+
+  backup:
+    desc: Backup n8n data volume
+    cmds:
+      - cmd: bash backup.sh
+        platforms: [linux, darwin]
+      - cmd: powershell -ExecutionPolicy Bypass -File backup.ps1
+        platforms: [windows]
+
+  stop:
+    desc: Stop all containers
+    cmds:
+      - docker compose down
+
+  restart:
+    desc: Restart n8n
+    cmds:
+      - task: stop
+      - task: start
+
+  logs:
+    desc: Stream n8n logs
+    cmds:
+      - docker compose logs -f n8n
+
+  ps:
+    desc: Show running containers
+    cmds:
+      - docker compose ps
+
+  shell:
+    desc: Open a shell inside the n8n container
+    cmds:
+      - docker exec -it n8n sh
+
+  down:
+    desc: Stop and remove containers (data is preserved)
+    cmds:
+      - docker compose down --remove-orphans
+
+  purge:
+    desc: Backup, then stop and remove containers and all n8n data (irreversible)
+    prompt: This will delete all n8n data. Are you sure?
+    cmds:
+      - task: backup
+      - docker compose down --volumes --remove-orphans
